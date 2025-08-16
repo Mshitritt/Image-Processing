@@ -1,0 +1,80 @@
+Why synthetic tests?
+
+Deterministic expectations. You can compute the exact expected output (or strong invariants), so bugs pop out immediately.
+
+Isolate properties. Real images mix edges, textures, noise… Synthetic patterns isolate one property at a time.
+
+Measure theory vs. implementation. Check DC gain, separability, isotropy, frequency attenuation, rounding effects, and padding.
+
+Minimal but effective synthetic suite
+Constant field (e.g., 128 everywhere)
+
+Expected: Mean & Gaussian (properly normalized) return the same constant; Laplacian → all zeros; Sharpening → unchanged.
+
+Checks: DC gain = Σ kernel = 1 (mean/gauss), Σ kernel = 0 (laplacian). Any deviation ⇒ wrong normalization or padding leak.
+
+Impulse (delta) at the center (+ one at a corner)
+
+Expected: Output = impulse response (the kernel itself) centered at that location; near corner it reveals padding behavior.
+
+Checks: Kernel orientation (correlation vs convolution), zero padding correctness, border handling.
+
+Step edge (half black / half white), horizontal & vertical (and optionally 45°)
+
+Expected: Blurs spread the edge (edge spread function). Laplacian gives bipolar edge; sharpening boosts contrast along edge.
+
+Checks: Edge width vs kernel size/σ; isotropy (Gaussian should look the same across orientations; box can show slight anisotropy); ringing/overshoot with sharpening.
+
+Linear ramp (0→255 left→right)
+
+Expected: Mean/Gaussian preserve the slope (just smooth small wiggles); Laplacian ≈ second derivative → near zero except where ramp meets borders.
+
+Checks: Linearity, no banding from rounding; DC/slope preservation.
+
+Sinusoidal gratings (few spatial frequencies & orientations)
+
+Expected: Output amplitude scales by the frequency response |H(f)| of the kernel (Gaussian attenuates high f; box has sinc-like lobes).
+
+Checks: Empirical MTF: measure amplitude ratio output/input; isotropy (Gaussian should not depend on angle); subtle differences vs OpenCV (separable/rounding).
+
+Noise fields
+
+White Gaussian noise: mean=0, σ² known.
+
+Expected: After linear filter h, variance becomes σ_out² = σ_in² · Σ h².
+
+Checks: Measure variance reduction; compare to theory.
+
+Salt-&-pepper noise: shows that mean/Gaussian aren’t robust; sharpening will amplify specks → good for demonstrating limitations.
+
+(Optional extras)
+
+Checkerboard (highest frequency under Nyquist): shows strong attenuation by blurs.
+
+Thin lines (1-px horizontal/vertical/diagonal): quick anisotropy + padding checks.
+
+Blurred dot (Gaussian blob): Laplacian should produce a “Mexican-hat” profile; sharpening should partially undo blur.
+
+What to measure (fast metrics)
+
+DC gain: mean of constant image after filter (should equal input).
+
+Impulse response: max location, symmetry, kernel sum, kernel L2 norm.
+
+Edge spread (ESF): 10–90% rise distance after blur; compare mean vs Gaussian.
+
+Frequency response: amplitude ratio for each grating.
+
+Noise variance: empirical vs σ_in²·Σh².
+
+Sharpening: gradient magnitude along edge before/after; look for halos (overshoot/undershoot).
+
+Practical tips
+
+Work in float32 internally; only cast to uint8 for display/save.
+
+Fix padding consistently (e.g., zero vs reflect) across tests; include impulse at border to validate it.
+
+Set imshow(..., vmin=0, vmax=255, interpolation='nearest') so visualization is consistent.
+
+For frequency tests, tile the pattern so it’s periodic and avoid boundary effects.
